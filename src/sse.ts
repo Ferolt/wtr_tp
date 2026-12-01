@@ -6,10 +6,16 @@ import type { Product } from "./types";
 export type OrderEventName = "order-created" | "order-status" | "order-cancelled";
 export type StockEventName = "stock-updated";
 
+/** B3 : délai imposé aux navigateurs avant chaque tentative de reconnexion. */
+const RETRY_MS = 5_000;
+/** B4 : commentaire envoyé régulièrement pour qu'un proxy (coupure à 30 s) ne voie jamais le flux inactif. */
+const HEARTBEAT_MS = 15_000;
+
 type Subscriber = {
   res: Response;
   /** undefined : flux global (toutes les commandes + stock) ; sinon flux d'une seule commande. */
   orderId?: number;
+  heartbeat: NodeJS.Timeout;
 };
 
 const subscribers = new Set<Subscriber>();
@@ -36,12 +42,15 @@ export function openStream(req: Request, res: Response, orderId?: number): Subsc
     "X-Accel-Buffering": "no",
   });
   res.flushHeaders();
+  res.write(`retry: ${RETRY_MS}\n\n`);
 
-  const subscriber: Subscriber = { res, orderId };
+  const heartbeat = setInterval(() => res.write(": ping\n\n"), HEARTBEAT_MS);
+  const subscriber: Subscriber = { res, orderId, heartbeat };
   subscribers.add(subscriber);
   console.log(`[SSE] abonné ajouté (${orderId ?? "global"}) — ${subscribers.size} abonné(s)`);
 
   req.on("close", () => {
+    clearInterval(heartbeat);
     subscribers.delete(subscriber);
     console.log(`[SSE] abonné retiré (${orderId ?? "global"}) — ${subscribers.size} abonné(s)`);
   });
