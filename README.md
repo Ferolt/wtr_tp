@@ -131,6 +131,22 @@ donne l'état courant avec l'historique daté. **404** si la commande n'existe p
 Un abonné est retiré de la liste dès que sa connexion se ferme (changement de page, fermeture
 d'onglet) : voir les logs `[SSE] abonné retiré` du serveur.
 
+### Bonus du flux
+
+- **B1 — reprise après coupure :** chaque événement de commande reçoit un `id` croissant et est
+  conservé dans JsonDB (`/events`). Sur le flux d'une commande, les événements portent leur `id`
+  (le `order-snapshot` porte celui du dernier événement de la commande). À la reconnexion, le
+  navigateur envoie `Last-Event-ID` ; le serveur renvoie alors uniquement les événements **de cette
+  commande** postérieurs à cet id, sans renvoyer de snapshot (log `[SSE] commande N : reprise après
+  l'id X`).
+- **B2 — fin du flux :** dès que la commande est livrée ou annulée, le serveur envoie un événement
+  `end` puis ferme la connexion ; la page appelle `EventSource.close()`. Si le navigateur se
+  reconnecte malgré tout à une commande terminée sans rien avoir manqué, le serveur répond **204**,
+  ce qui arrête définitivement les reconnexions.
+- **B3 — délai de reconnexion :** chaque flux commence par `retry: 5000`.
+- **B4 — proxy à 30 s :** un commentaire `: ping` est envoyé toutes les 15 s sur chaque flux, la
+  connexion n'est donc jamais inactive 30 s.
+
 ## Avancement
 
 ### Exigences
@@ -146,10 +162,12 @@ d'onglet) : voir les logs `[SSE] abonné retiré` du serveur.
 - [x] F10 : tri des événements fait par le serveur
 
 ### Bonus
-- [ ] B1 : récupération des événements manqués après coupure
-- [ ] B2 : fin du flux après livraison / annulation
-- [ ] B3 : délai de reconnexion de 5 s imposé par le serveur
-- [ ] B4 : maintien de la connexion derrière un proxy (30 s)
+- [x] B1 : récupération des événements manqués après coupure
+- [x] B2 : fin du flux après livraison / annulation
+- [x] B3 : délai de reconnexion de 5 s imposé par le serveur
+- [x] B4 : maintien de la connexion derrière un proxy (30 s)
+
+Toutes les exigences et tous les bonus sont terminés.
 
 ## Structure
 
