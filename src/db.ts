@@ -1,5 +1,5 @@
 import { Config, JsonDB } from "node-json-db";
-import type { Order, Product, User } from "./types";
+import type { Order, Product, Status, User } from "./types";
 
 /** Fichier JSON persistant (data/db.json), monté sur un volume Docker. */
 const db = new JsonDB(new Config("data/db", true, true, "/"));
@@ -20,7 +20,7 @@ export async function initDb(): Promise<void> {
   if (!(await db.exists("/users"))) await db.push("/users", SEED_USERS);
   if (!(await db.exists("/products"))) await db.push("/products", SEED_PRODUCTS);
   if (!(await db.exists("/orders"))) await db.push("/orders", []);
-  if (!(await db.exists("/shipments"))) await db.push("/shipments", {});
+  if (!(await db.exists("/history"))) await db.push("/history", {});
 }
 
 /**
@@ -66,10 +66,13 @@ export async function nextOrderId(): Promise<number> {
   return orders.reduce((max, o) => Math.max(max, o.id), 0) + 1;
 }
 
-/** Date d'expédition de chaque commande (pour reprendre la livraison auto après un redémarrage). */
-export const getShipments = (): Promise<Record<string, string>> =>
-  db.getObject<Record<string, string>>("/shipments");
+/** Date réelle (ISO) de chaque passage de statut, par commande. */
+export type StatusHistory = Partial<Record<Status, string>>;
 
-export async function setShipment(orderId: number, shippedAt: string): Promise<void> {
-  await db.push(`/shipments/${orderId}`, shippedAt);
+export async function getHistory(orderId: number): Promise<StatusHistory> {
+  return db.getObjectDefault<StatusHistory>(`/history/${orderId}`, {});
+}
+
+export async function setStatusDate(orderId: number, status: Status, date: string): Promise<void> {
+  await db.push(`/history/${orderId}/${status}`, date);
 }

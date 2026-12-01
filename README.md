@@ -45,12 +45,28 @@ Liste des utilisateurs. **200**.
 ### `GET /api/products`
 Liste des produits avec leur stock. **200**.
 
+### Format d'une commande renvoyée (`OrderEventData`)
+Les routes de lecture et les événements SSE de commande renvoient le type `Order`, complété par
+les dates réelles de chaque statut et, si la commande est expédiée, la date prévue de livraison :
+
+```json
+{
+  "id": 12, "userId": 2, "productId": 2, "quantity": 1, "status": "shipped",
+  "createdAt": "2026-12-01T13:37:08.120Z",
+  "history": { "preparing": "2026-12-01T13:37:08.120Z", "shipped": "2026-12-01T13:37:08.300Z" },
+  "deliveryAt": "2026-12-01T13:37:28.300Z"
+}
+```
+
+Le compte à rebours des pages est calculé à partir de `deliveryAt` : il est juste même si la page
+est ouverte après l'expédition.
+
 ### `GET /api/orders`
 Liste de toutes les commandes (y compris annulées). **200**.
 
 ### `GET /api/orders/:id`
 Une commande.
-- **200** : la commande
+- **200** : la commande (avec `history` et `deliveryAt`)
 - **400** : identifiant invalide (pas un entier positif)
 - **404** : commande introuvable
 
@@ -84,6 +100,8 @@ Transitions autorisées (une étape à la fois, sans retour en arrière) :
 
 L'annulation rend la quantité au stock du produit. 20 secondes après le passage à `shipped`,
 le serveur passe automatiquement la commande à `delivered` (y compris après un redémarrage).
+Les pages n'offrent pas de bouton « livrer » : la livraison est faite uniquement par le serveur
+(le passage manuel à `delivered` reste possible par l'API).
 
 - **200** : commande mise à jour
 - **400** : identifiant invalide, `status` manquant ou inconnu
@@ -98,17 +116,17 @@ le serveur passe automatiquement la commande à `delivered` (y compris après un
 ### `GET /api/events` : flux global
 Reçoit tous les événements :
 
-| Événement         | Donnée     | Quand                                         |
-| ----------------- | ---------- | --------------------------------------------- |
-| `order-created`   | `Order`    | création d'une commande                       |
-| `order-status`    | `Order`    | passage à `shipped` ou `delivered` (auto incl.) |
-| `order-cancelled` | `Order`    | annulation                                    |
+| Événement         | Donnée           | Quand                                           |
+| ----------------- | ---------------- | ----------------------------------------------- |
+| `order-created`   | `OrderEventData` | création d'une commande                         |
+| `order-status`    | `OrderEventData` | passage à `shipped` ou `delivered` (auto incl.) |
+| `order-cancelled` | `OrderEventData` | annulation                                      |
 | `stock-updated`   | `Product`  | variation de stock (création, annulation)     |
 
 ### `GET /api/orders/:id/events` : flux d'une commande
 Le serveur n'envoie à cet abonné **que** les événements de cette commande (`order-status`,
 `order-cancelled`) ; le tri est fait côté serveur. À l'ouverture, un événement `order-snapshot`
-donne l'état courant. **404** si la commande n'existe pas.
+donne l'état courant avec l'historique daté. **404** si la commande n'existe pas.
 
 Un abonné est retiré de la liste dès que sa connexion se ferme (changement de page, fermeture
 d'onglet) : voir les logs `[SSE] abonné retiré` du serveur.

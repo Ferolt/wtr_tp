@@ -1,6 +1,39 @@
-import { getOrder, getProduct, getUser, nextOrderId, saveOrder, saveProduct, withLock } from "./db";
+import {
+  getHistory,
+  getOrder,
+  getProduct,
+  getUser,
+  nextOrderId,
+  saveOrder,
+  saveProduct,
+  setStatusDate,
+  withLock,
+  type StatusHistory,
+} from "./db";
 import { HttpError } from "./errors";
 import type { Order, Product, Status } from "./types";
+
+/** F5 : délai entre l'expédition et la livraison automatique. */
+export const DELIVERY_DELAY_MS = 20_000;
+
+/**
+ * Donnée envoyée dans les événements SSE de commande : la commande, la date réelle
+ * de chacun de ses statuts et, si elle est expédiée, la date prévue de livraison.
+ */
+export type OrderEventData = Order & {
+  history: StatusHistory;
+  deliveryAt?: string;
+};
+
+export async function toEventData(order: Order): Promise<OrderEventData> {
+  const history: StatusHistory = { preparing: order.createdAt, ...(await getHistory(order.id)) };
+  const shippedAt = history.shipped;
+  const deliveryAt =
+    order.status === "shipped" && shippedAt
+      ? new Date(Date.parse(shippedAt) + DELIVERY_DELAY_MS).toISOString()
+      : undefined;
+  return { ...order, history, deliveryAt };
+}
 
 const STATUSES: readonly Status[] = ["preparing", "shipped", "delivered", "cancelled"];
 
@@ -66,6 +99,7 @@ export function createOrder(body: unknown): Promise<OrderChange> {
     };
     await saveProduct(updatedProduct);
     await saveOrder(order);
+    await setStatusDate(order.id, "preparing", order.createdAt);
     return { order, product: updatedProduct };
   });
 }
@@ -89,6 +123,7 @@ export function changeStatus(id: number, next: unknown): Promise<OrderChange> {
       }
     }
     await saveOrder(updated);
+    await setStatusDate(updated.id, next, new Date().toISOString());
     return { order: updated, product };
   });
 }

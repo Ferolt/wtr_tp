@@ -1,5 +1,4 @@
 const LABELS = { preparing: "En préparation", shipped: "Expédiée", delivered: "Livrée", cancelled: "Annulée" };
-const NEXT = { preparing: "shipped", shipped: "delivered" };
 
 const state = { users: new Map(), products: new Map(), orders: new Map() };
 const $ = (id) => document.getElementById(id);
@@ -36,13 +35,19 @@ function renderOrders() {
     badge.className = `badge ${o.status}`;
     badge.textContent = LABELS[o.status];
     status.append(badge);
+    if (o.status === "shipped" && o.deliveryAt) {
+      // Compte à rebours réel jusqu'à la livraison automatique, mis à jour par tickCountdowns().
+      const countdown = document.createElement("small");
+      countdown.className = "countdown muted";
+      countdown.dataset.deliveryAt = o.deliveryAt;
+      status.append(" ", countdown);
+    }
 
     const actions = document.createElement("td");
-    const next = NEXT[o.status];
     const advance = document.createElement("button");
-    advance.textContent = next ? `→ ${LABELS[next]}` : "—";
-    advance.disabled = !next;
-    advance.onclick = () => changeStatus(o.id, next);
+    advance.textContent = "→ Expédiée";
+    advance.disabled = o.status !== "preparing";
+    advance.onclick = () => changeStatus(o.id, "shipped");
     const cancel = document.createElement("button");
     cancel.className = "secondary";
     cancel.textContent = "Annuler";
@@ -64,7 +69,16 @@ function renderOrders() {
     );
     tbody.append(tr);
   }
+  tickCountdowns();
 }
+
+function tickCountdowns() {
+  for (const el of document.querySelectorAll(".countdown")) {
+    const remaining = Math.ceil((Date.parse(el.dataset.deliveryAt) - Date.now()) / 1000);
+    el.textContent = remaining > 0 ? `livraison auto dans ${remaining} s` : "livraison imminente…";
+  }
+}
+setInterval(tickCountdowns, 250);
 
 async function request(url, options) {
   const res = await fetch(url, options);

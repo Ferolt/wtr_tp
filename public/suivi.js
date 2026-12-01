@@ -4,6 +4,9 @@ const $ = (id) => document.getElementById(id);
 
 const orderId = Number(new URLSearchParams(location.search).get("id"));
 
+/** Heure réelle (côté serveur) d'un statut, au format hh:mm:ss. */
+const timeOf = (iso) => (iso ? new Date(iso).toLocaleTimeString("fr-FR") : "");
+
 function render(order) {
   $("title").textContent = `Suivi de la commande n°${order.id}`;
   const badge = $("status");
@@ -11,35 +14,47 @@ function render(order) {
   badge.textContent = LABELS[order.status];
   const index = STEPS.indexOf(order.status);
   for (const step of document.querySelectorAll(".step")) {
-    const i = STEPS.indexOf(step.dataset.step);
+    const status = step.dataset.step;
+    const i = STEPS.indexOf(status);
     step.className = "step" + (i < index ? " done" : i === index ? " current" : "");
+    const time = order.history[status];
+    step.replaceChildren(LABELS[status]);
+    if (time) {
+      const small = document.createElement("small");
+      small.textContent = timeOf(time);
+      step.append(document.createElement("br"), small);
+    }
   }
   $("details").textContent =
     `Produit #${order.productId} × ${order.quantity} — passée le ${new Date(order.createdAt).toLocaleString("fr-FR")}`;
+  $("ship").disabled = order.status !== "preparing";
+  $("cancel").disabled = order.status !== "preparing";
 }
 
-// Compte à rebours indicatif jusqu'à la livraison automatique (F5) ; c'est le serveur qui livre.
+// Compte à rebours jusqu'à la livraison automatique (F5), calculé à partir de la date
+// de livraison prévue envoyée par le serveur : il est juste même si la page est ouverte en retard.
 let timer = null;
-function updateCountdown(event, order) {
-  if (order.status !== "shipped") {
-    clearInterval(timer);
-    timer = null;
-    $("countdown").textContent = order.status === "delivered" ? "Livrée automatiquement par le serveur." : "";
+function updateCountdown(order) {
+  clearInterval(timer);
+  timer = null;
+  if (order.status === "delivered") {
+    $("countdown").textContent = `Livrée à ${timeOf(order.history.delivered)}.`;
     return;
   }
-  if (timer) return;
-  if (event !== "order-status") {
-    // Page ouverte alors que la commande était déjà expédiée : heure d'expédition inconnue.
-    $("countdown").textContent = "Livraison automatique en cours (20 s après l'expédition)…";
+  if (order.status !== "shipped" || !order.deliveryAt) {
+    $("countdown").textContent = "";
     return;
   }
-  let remaining = 20;
+  const deliveryAt = Date.parse(order.deliveryAt);
   const tick = () => {
-    $("countdown").textContent = `Livraison automatique dans ${remaining} s…`;
-    remaining = Math.max(0, remaining - 1);
+    const remaining = Math.ceil((deliveryAt - Date.now()) / 1000);
+    $("countdown").textContent =
+      remaining > 0
+        ? `Expédiée à ${timeOf(order.history.shipped)} — livraison automatique dans ${remaining} s (à ${timeOf(order.deliveryAt)})`
+        : "Livraison imminente…";
   };
   tick();
-  timer = setInterval(tick, 1000);
+  timer = setInterval(tick, 250);
 }
 
 async function changeStatus(status) {
@@ -56,10 +71,17 @@ async function changeStatus(status) {
 $("ship").onclick = () => changeStatus("shipped");
 $("cancel").onclick = () => changeStatus("cancelled");
 
-function log(event, order) {
+function log(text) {
   const li = document.createElement("li");
-  li.textContent = `${new Date().toLocaleTimeString("fr-FR")} — ${event} : ${LABELS[order.status]}`;
+  li.textContent = text;
   $("log").prepend(li);
+}
+
+function onSnapshot(order) {
+  // Historique déjà écoulé avant l'ouverture de la page, avec les vraies heures.
+  const past = Object.entries(order.history).sort(([, a], [, b]) => Date.parse(a) - Date.parse(b));
+  for (const [status, date] of past) log(`${timeOf(date)} — ${LABELS[status]} (avant l'ouverture de la page)`);
+  log(`${timeOf(new Date().toISOString())} — page ouverte : ${LABELS[order.status]}`);
 }
 
 if (!Number.isInteger(orderId) || orderId <= 0) {
@@ -71,10 +93,9 @@ if (!Number.isInteger(orderId) || orderId <= 0) {
     source.addEventListener(name, (e) => {
       const order = JSON.parse(e.data);
       render(order);
-      updateCountdown(name, order);
-      $("ship").disabled = order.status !== "preparing";
-      $("cancel").disabled = order.status !== "preparing";
-      log(name, order);
+      updateCountdown(order);
+      if (name === "order-snapshot") onSnapshot(order);
+      else log(`${timeOf(order.history[order.status])} — ${name} : ${LABELS[order.status]}`);
     });
   }
   source.onopen = () => { $("conn").textContent = "● connecté"; };

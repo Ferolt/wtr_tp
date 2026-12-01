@@ -1,9 +1,6 @@
-import { getOrders, getShipments, setShipment } from "./db";
-import { changeStatus } from "./orders";
+import { getHistory, getOrders } from "./db";
+import { changeStatus, DELIVERY_DELAY_MS, toEventData } from "./orders";
 import { broadcastOrder } from "./sse";
-
-/** F5 : délai entre l'expédition et la livraison automatique. */
-export const DELIVERY_DELAY_MS = 20_000;
 
 const timers = new Map<number, NodeJS.Timeout>();
 
@@ -12,32 +9,30 @@ async function deliver(orderId: number): Promise<void> {
   try {
     const { order } = await changeStatus(orderId, "delivered");
     console.log(`[livraison] commande ${orderId} livrée automatiquement`);
-    broadcastOrder("order-status", order);
+    broadcastOrder("order-status", await toEventData(order));
   } catch (err: unknown) {
     // La commande a pu être livrée manuellement entre-temps : rien à faire.
     console.warn(`[livraison] commande ${orderId} :`, err instanceof Error ? err.message : err);
   }
 }
 
-function schedule(orderId: number, delayMs: number): void {
+/** Programme la livraison 20 s après la date réelle d'expédition. */
+function schedule(orderId: number, shippedAt: string | undefined): void {
   if (timers.has(orderId)) return;
-  console.log(`[livraison] commande ${orderId} livrée dans ${Math.round(Math.max(0, delayMs) / 1000)} s`);
-  timers.set(orderId, setTimeout(() => void deliver(orderId), Math.max(0, delayMs)));
+  const elapsed = shippedAt ? Date.now() - Date.parse(shippedAt) : 0;
+  const delayMs = Math.max(0, DELIVERY_DELAY_MS - elapsed);
+  console.log(`[livraison] commande ${orderId} livrée dans ${Math.round(delayMs / 1000)} s`);
+  timers.set(orderId, setTimeout(() => void deliver(orderId), delayMs));
 }
 
-/** Appelé à l'expédition : mémorise la date d'expédition et programme la livraison. */
+/** Appelé à l'expédition (la date d'expédition est déjà enregistrée dans l'historique). */
 export async function onShipped(orderId: number): Promise<void> {
-  await setShipment(orderId, new Date().toISOString());
-  schedule(orderId, DELIVERY_DELAY_MS);
+  schedule(orderId, (await getHistory(orderId)).shipped);
 }
 
 /** Au démarrage, reprogramme les commandes expédiées mais pas encore livrées. */
 export async function resumeDeliveries(): Promise<void> {
-  const shipments = await getShipments();
   for (const order of await getOrders()) {
-    if (order.status !== "shipped") continue;
-    const shippedAt = shipments[String(order.id)];
-    const elapsed = shippedAt ? Date.now() - Date.parse(shippedAt) : 0;
-    schedule(order.id, DELIVERY_DELAY_MS - elapsed);
+    if (order.status === "shipped") await onShipped(order.id);
   }
 }

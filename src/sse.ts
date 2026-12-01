@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
-import type { Order, Product } from "./types";
+import type { OrderEventData } from "./orders";
+import type { Product } from "./types";
 
 /** Noms des événements SSE : ceux des commandes sont distincts de ceux du stock. */
 export type OrderEventName = "order-created" | "order-status" | "order-cancelled";
@@ -48,7 +49,7 @@ export function openStream(req: Request, res: Response, orderId?: number): Subsc
 }
 
 /** Diffuse un événement de commande : flux global + flux de cette commande uniquement (tri côté serveur, F10). */
-export function broadcastOrder(event: OrderEventName, order: Order): void {
+export function broadcastOrder(event: OrderEventName, order: OrderEventData): void {
   for (const sub of subscribers) {
     if (sub.orderId === undefined || sub.orderId === order.id) {
       writeEvent(sub.res, event, order);
