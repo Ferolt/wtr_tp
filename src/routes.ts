@@ -3,7 +3,16 @@ import { getOrders, getProducts, getUsers } from "./db";
 import { onShipped } from "./delivery";
 import { HttpError } from "./errors";
 import { changeStatus, createOrder, findOrder, parseId, toEventData } from "./orders";
-import { broadcastOrder, broadcastStock, eventsSince, lastEventOf, openStream, writeEvent } from "./sse";
+import {
+  broadcastOrder,
+  broadcastStock,
+  endStream,
+  eventsSince,
+  isFinal,
+  lastEventOf,
+  openStream,
+  writeEvent,
+} from "./sse";
 
 export const api = Router();
 
@@ -66,9 +75,15 @@ api.get("/orders/:id/events", async (req, res) => {
   if (lastId !== undefined) {
     // B1 : reconnexion après coupure → on renvoie uniquement les événements manqués de cette commande.
     const missed = eventsSince(order.id, lastId);
+    if (isFinal(order.status) && missed.length === 0) {
+      // B2 : commande terminée et rien de manqué → 204 : le navigateur arrête de se reconnecter.
+      res.status(204).end();
+      return;
+    }
     const sub = openStream(req, res, order.id);
     for (const e of missed) writeEvent(sub.res, e.event, e.data, e.id);
     console.log(`[SSE] commande ${order.id} : reprise après l'id ${lastId}, ${missed.length} événement(s) rejoué(s)`);
+    if (isFinal(order.status)) endStream(sub);
     return;
   }
 
@@ -78,6 +93,7 @@ api.get("/orders/:id/events", async (req, res) => {
   const snapshot = last ? last.data : await toEventData(order);
   const sub = openStream(req, res, order.id);
   writeEvent(sub.res, "order-snapshot", snapshot, last?.id);
+  if (isFinal(order.status)) endStream(sub); // B2 : rien d'autre ne viendra
 });
 
 api.use((_req, _res) => {

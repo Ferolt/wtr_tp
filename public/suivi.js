@@ -98,9 +98,20 @@ if (!Number.isInteger(orderId) || orderId <= 0) {
       else log(`${timeOf(order.history[order.status])} — ${name} : ${LABELS[order.status]}`);
     });
   }
+  // B2 : le serveur annonce la fin du suivi (commande livrée ou annulée) → plus de reconnexion.
+  let finished = false;
+  source.addEventListener("end", () => {
+    finished = true;
+    source.close();
+    $("conn").textContent = "■ suivi terminé";
+  });
   source.onopen = () => { $("conn").textContent = "● connecté"; };
   source.onerror = () => {
-    if (source.readyState === EventSource.CLOSED) {
+    if (finished) return;
+    if (source.readyState === EventSource.CLOSED && $("status").textContent !== "…") {
+      // Le serveur a répondu 204 : commande terminée, le navigateur ne se reconnecte plus.
+      $("conn").textContent = "■ suivi terminé";
+    } else if (source.readyState === EventSource.CLOSED) {
       $("conn").textContent = "○ déconnecté";
       $("error").textContent = `Commande ${orderId} introuvable.`;
     } else {

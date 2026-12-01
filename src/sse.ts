@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { appendEvent, getEvents } from "./db";
 import type { OrderEventData } from "./orders";
-import type { Product } from "./types";
+import type { Product, Status } from "./types";
 
 /** Noms des événements SSE : ceux des commandes sont distincts de ceux du stock. */
 export type OrderEventName = "order-created" | "order-status" | "order-cancelled";
@@ -20,7 +20,7 @@ const RETRY_MS = 5_000;
 /** B4 : commentaire envoyé régulièrement pour qu'un proxy (coupure à 30 s) ne voie jamais le flux inactif. */
 const HEARTBEAT_MS = 15_000;
 
-type Subscriber = {
+export type Subscriber = {
   res: Response;
   /** undefined : flux global (toutes les commandes + stock) ; sinon flux d'une seule commande. */
   orderId?: number;
@@ -70,6 +70,22 @@ export function openStream(req: Request, res: Response, orderId?: number): Subsc
   return subscriber;
 }
 
+/** B2 : une commande livrée ou annulée n'évoluera plus, son flux de suivi peut se terminer. */
+export function isFinal(status: Status): boolean {
+  return status === "delivered" || status === "cancelled";
+}
+
+/**
+ * B2 : termine le flux d'une commande. L'événement "end" demande à la page de fermer son
+ * EventSource (sinon le navigateur se reconnecterait après la fermeture de la connexion).
+ */
+export function endStream(sub: Subscriber): void {
+  writeEvent(sub.res, "end", { reason: "commande terminée" });
+  clearInterval(sub.heartbeat);
+  subscribers.delete(sub);
+  sub.res.end();
+}
+
 /** B1 : événements d'une commande postérieurs au dernier id reçu par le navigateur. */
 export function eventsSince(orderId: number, lastId: number): StoredEvent[] {
   return eventLog.filter((e) => e.orderId === orderId && e.id > lastId);
@@ -97,7 +113,10 @@ export async function broadcastOrder(event: OrderEventName, order: OrderEventDat
   eventLog.push(stored);
   for (const sub of subscribers) {
     if (sub.orderId === undefined) writeEvent(sub.res, event, order);
-    else if (sub.orderId === order.id) writeEvent(sub.res, event, order, stored.id);
+    else if (sub.orderId === order.id) {
+      writeEvent(sub.res, event, order, stored.id);
+      if (isFinal(order.status)) endStream(sub);
+    }
   }
   await appendEvent(stored);
 }
