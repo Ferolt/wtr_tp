@@ -1,6 +1,7 @@
 import express from "express";
 import path from "node:path";
 import { initDb } from "./db";
+import { resumeDeliveries } from "./delivery";
 import { errorHandler } from "./errors";
 import { api } from "./routes";
 
@@ -14,6 +15,7 @@ app.use(errorHandler);
 
 async function main(): Promise<void> {
   await initDb();
+  await resumeDeliveries();
   app.listen(PORT, () => {
     console.log(`Serveur démarré sur http://localhost:${PORT}`);
   });

@@ -20,6 +20,7 @@ export async function initDb(): Promise<void> {
   if (!(await db.exists("/users"))) await db.push("/users", SEED_USERS);
   if (!(await db.exists("/products"))) await db.push("/products", SEED_PRODUCTS);
   if (!(await db.exists("/orders"))) await db.push("/orders", []);
+  if (!(await db.exists("/shipments"))) await db.push("/shipments", {});
 }
 
 /**
@@ -63,4 +64,12 @@ export async function saveOrder(order: Order): Promise<void> {
 export async function nextOrderId(): Promise<number> {
   const orders = await getOrders();
   return orders.reduce((max, o) => Math.max(max, o.id), 0) + 1;
+}
+
+/** Date d'expédition de chaque commande (pour reprendre la livraison auto après un redémarrage). */
+export const getShipments = (): Promise<Record<string, string>> =>
+  db.getObject<Record<string, string>>("/shipments");
+
+export async function setShipment(orderId: number, shippedAt: string): Promise<void> {
+  await db.push(`/shipments/${orderId}`, shippedAt);
 }
