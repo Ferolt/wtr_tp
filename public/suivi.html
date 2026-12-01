@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Suivi de commande</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <p><a href="/">← Boutique</a></p>
+  <h1 id="title">Suivi de commande</h1>
+  <p class="muted">Mise à jour en direct par SSE. <span id="conn" class="conn"></span></p>
+
+  <section class="card">
+    <p>Statut : <span id="status" class="badge">…</span></p>
+    <div class="steps">
+      <div class="step" data-step="preparing">En préparation</div>
+      <div class="step" data-step="shipped">Expédiée</div>
+      <div class="step" data-step="delivered">Livrée</div>
+    </div>
+    <p id="details" class="muted"></p>
+    <p id="error" class="error"></p>
+  </section>
+
+  <section class="card">
+    <h2>Événements reçus</h2>
+    <ol id="log"></ol>
+  </section>
+</main>
+<script src="/suivi.js"></script>
+</body>
+</html>

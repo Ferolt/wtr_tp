@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Boutique — commandes</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <h1>Boutique — gestion des commandes</h1>
+  <p class="muted">Cette page écoute le flux SSE global <code>/api/events</code> (commandes + stock). <span id="conn" class="conn"></span></p>
+
+  <section class="card">
+    <h2>Produits</h2>
+    <table><thead><tr><th>#</th><th>Produit</th><th>Stock</th></tr></thead><tbody id="products"></tbody></table>
+  </section>
+
+  <section class="card">
+    <h2>Nouvelle commande</h2>
+    <form id="order-form">
+      <label>Client <select id="userId"></select></label>
+      <label>Produit <select id="productId"></select></label>
+      <label>Quantité <input id="quantity" type="number" min="1" value="1"></label>
+      <button type="submit">Commander</button>
+    </form>
+    <p id="error" class="error"></p>
+  </section>
+
+  <section class="card">
+    <h2>Commandes</h2>
+    <table>
+      <thead><tr><th>#</th><th>Client</th><th>Produit</th><th>Qté</th><th>Statut</th><th>Actions</th></tr></thead>
+      <tbody id="orders"></tbody>
+    </table>
+  </section>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>
