@@ -10,14 +10,13 @@ Stack : Node.js 24, Express 5, TypeScript (strict, aucun `any`), JsonDB (`node-j
 
 ## Lancement
 
-Seul Docker est nécessaire :
 
 ```bash
 docker compose up --build -d
 ```
 
 L'application répond sur http://localhost:3000.
-
+<
 - http://localhost:3000/ : boutique (produits, stock en direct, création de commandes, changement de statut)
 - http://localhost:3000/suivi.html?id=1 : page de suivi de la commande n°1
 
@@ -147,27 +146,6 @@ d'onglet) : voir les logs `[SSE] abonné retiré` du serveur.
 - **B4 — proxy à 30 s :** un commentaire `: ping` est envoyé toutes les 15 s sur chaque flux, la
   connexion n'est donc jamais inactive 30 s.
 
-## Avancement
-
-### Exigences
-- [x] F1 : 3 produits, 2 utilisateurs, persistance JsonDB
-- [x] F2 : création de commande avec validation et contrôle du stock
-- [x] F3 : avancement d'un statut à la fois, sans retour arrière
-- [x] F4 : annulation en préparation uniquement, stock rendu
-- [x] F5 : livraison automatique 20 s après l'expédition
-- [x] F6 : API REST documentée avec codes d'erreur
-- [x] F7 : diffusion SSE nommée, commandes et stock distincts
-- [x] F8 : retrait des abonnés à la déconnexion
-- [x] F9 : page de suivi mise à jour en direct
-- [x] F10 : tri des événements fait par le serveur
-
-### Bonus
-- [x] B1 : récupération des événements manqués après coupure
-- [x] B2 : fin du flux après livraison / annulation
-- [x] B3 : délai de reconnexion de 5 s imposé par le serveur
-- [x] B4 : maintien de la connexion derrière un proxy (30 s)
-
-Toutes les exigences et tous les bonus sont terminés.
 
 ## Structure
 
