@@ -1,4 +1,5 @@
 import { Config, JsonDB } from "node-json-db";
+import type { StoredEvent } from "./sse";
 import type { Order, Product, Status, User } from "./types";
 
 /** Fichier JSON persistant (data/db.json), monté sur un volume Docker. */
@@ -21,6 +22,7 @@ export async function initDb(): Promise<void> {
   if (!(await db.exists("/products"))) await db.push("/products", SEED_PRODUCTS);
   if (!(await db.exists("/orders"))) await db.push("/orders", []);
   if (!(await db.exists("/history"))) await db.push("/history", {});
+  if (!(await db.exists("/events"))) await db.push("/events", []);
 }
 
 /**
@@ -64,6 +66,13 @@ export async function saveOrder(order: Order): Promise<void> {
 export async function nextOrderId(): Promise<number> {
   const orders = await getOrders();
   return orders.reduce((max, o) => Math.max(max, o.id), 0) + 1;
+}
+
+/** B1 : journal persistant des événements de commande (ids croissants). */
+export const getEvents = (): Promise<StoredEvent[]> => db.getObject<StoredEvent[]>("/events");
+
+export async function appendEvent(event: StoredEvent): Promise<void> {
+  await db.push("/events[]", event);
 }
 
 /** Date réelle (ISO) de chaque passage de statut, par commande. */

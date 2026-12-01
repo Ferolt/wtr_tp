@@ -1,10 +1,19 @@
 import type { Request, Response } from "express";
+import { appendEvent, getEvents } from "./db";
 import type { OrderEventData } from "./orders";
 import type { Product } from "./types";
 
 /** Noms des événements SSE : ceux des commandes sont distincts de ceux du stock. */
 export type OrderEventName = "order-created" | "order-status" | "order-cancelled";
 export type StockEventName = "stock-updated";
+
+/** B1 : événement de commande numéroté et conservé, pour rejouer ceux qu'une page a manqués. */
+export type StoredEvent = {
+  id: number;
+  orderId: number;
+  event: OrderEventName;
+  data: OrderEventData;
+};
 
 /** B3 : délai imposé aux navigateurs avant chaque tentative de reconnexion. */
 const RETRY_MS = 5_000;
@@ -20,17 +29,21 @@ type Subscriber = {
 
 const subscribers = new Set<Subscriber>();
 
-export function subscriberCount(): number {
-  return subscribers.size;
+/** Journal des événements de commande, gardé en mémoire et persisté dans JsonDB. */
+let eventLog: StoredEvent[] = [];
+
+export async function initEventLog(): Promise<void> {
+  // Copie : JsonDB renvoie son tableau interne, qu'appendEvent() complète déjà.
+  eventLog = [...(await getEvents())];
 }
 
-/** Écrit un événement nommé au format SSE (une ligne data: par ligne de JSON). */
-export function writeEvent(res: Response, event: string, data: unknown): void {
+/** Écrit un événement nommé au format SSE (une ligne data: par ligne de JSON), avec un id optionnel. */
+export function writeEvent(res: Response, event: string, data: unknown, id?: number): void {
   const payload = JSON.stringify(data)
     .split("\n")
     .map((line) => `data: ${line}`)
     .join("\n");
-  res.write(`event: ${event}\n${payload}\n\n`);
+  res.write(`${id === undefined ? "" : `id: ${id}\n`}event: ${event}\n${payload}\n\n`);
 }
 
 /** Ouvre un flux SSE et enregistre l'abonné ; il est retiré dès que la connexion se ferme (F8). */
@@ -57,13 +70,36 @@ export function openStream(req: Request, res: Response, orderId?: number): Subsc
   return subscriber;
 }
 
-/** Diffuse un événement de commande : flux global + flux de cette commande uniquement (tri côté serveur, F10). */
-export function broadcastOrder(event: OrderEventName, order: OrderEventData): void {
-  for (const sub of subscribers) {
-    if (sub.orderId === undefined || sub.orderId === order.id) {
-      writeEvent(sub.res, event, order);
-    }
+/** B1 : événements d'une commande postérieurs au dernier id reçu par le navigateur. */
+export function eventsSince(orderId: number, lastId: number): StoredEvent[] {
+  return eventLog.filter((e) => e.orderId === orderId && e.id > lastId);
+}
+
+/** Dernier événement connu d'une commande (son état le plus récent et son id). */
+export function lastEventOf(orderId: number): StoredEvent | undefined {
+  for (let i = eventLog.length - 1; i >= 0; i--) {
+    if (eventLog[i].orderId === orderId) return eventLog[i];
   }
+  return undefined;
+}
+
+/**
+ * Diffuse un événement de commande : flux global + flux de cette commande uniquement (tri côté serveur, F10).
+ * Sur le flux d'une commande, l'événement porte un id (B1).
+ */
+export async function broadcastOrder(event: OrderEventName, order: OrderEventData): Promise<void> {
+  const stored: StoredEvent = {
+    id: (eventLog.at(-1)?.id ?? 0) + 1,
+    orderId: order.id,
+    event,
+    data: order,
+  };
+  eventLog.push(stored);
+  for (const sub of subscribers) {
+    if (sub.orderId === undefined) writeEvent(sub.res, event, order);
+    else if (sub.orderId === order.id) writeEvent(sub.res, event, order, stored.id);
+  }
+  await appendEvent(stored);
 }
 
 /** Diffuse une variation de stock aux abonnés du flux global. */

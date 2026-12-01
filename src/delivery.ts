@@ -9,7 +9,7 @@ async function deliver(orderId: number): Promise<void> {
   try {
     const { order } = await changeStatus(orderId, "delivered");
     console.log(`[livraison] commande ${orderId} livrée automatiquement`);
-    broadcastOrder("order-status", await toEventData(order));
+    await broadcastOrder("order-status", await toEventData(order));
   } catch (err: unknown) {
     // La commande a pu être livrée manuellement entre-temps : rien à faire.
     console.warn(`[livraison] commande ${orderId} :`, err instanceof Error ? err.message : err);
