@@ -11,6 +11,7 @@ async function deliver(orderId: number): Promise<void> {
   timers.delete(orderId);
   try {
     const { order } = await changeStatus(orderId, "delivered");
+    console.log(`[livraison] commande ${orderId} livrée automatiquement`);
     broadcastOrder("order-status", order);
   } catch (err: unknown) {
     // La commande a pu être livrée manuellement entre-temps : rien à faire.
@@ -20,6 +21,7 @@ async function deliver(orderId: number): Promise<void> {
 
 function schedule(orderId: number, delayMs: number): void {
   if (timers.has(orderId)) return;
+  console.log(`[livraison] commande ${orderId} livrée dans ${Math.round(Math.max(0, delayMs) / 1000)} s`);
   timers.set(orderId, setTimeout(() => void deliver(orderId), Math.max(0, delayMs)));
 }
 

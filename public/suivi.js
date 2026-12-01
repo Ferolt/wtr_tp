@@ -18,6 +18,44 @@ function render(order) {
     `Produit #${order.productId} × ${order.quantity} — passée le ${new Date(order.createdAt).toLocaleString("fr-FR")}`;
 }
 
+// Compte à rebours indicatif jusqu'à la livraison automatique (F5) ; c'est le serveur qui livre.
+let timer = null;
+function updateCountdown(event, order) {
+  if (order.status !== "shipped") {
+    clearInterval(timer);
+    timer = null;
+    $("countdown").textContent = order.status === "delivered" ? "Livrée automatiquement par le serveur." : "";
+    return;
+  }
+  if (timer) return;
+  if (event !== "order-status") {
+    // Page ouverte alors que la commande était déjà expédiée : heure d'expédition inconnue.
+    $("countdown").textContent = "Livraison automatique en cours (20 s après l'expédition)…";
+    return;
+  }
+  let remaining = 20;
+  const tick = () => {
+    $("countdown").textContent = `Livraison automatique dans ${remaining} s…`;
+    remaining = Math.max(0, remaining - 1);
+  };
+  tick();
+  timer = setInterval(tick, 1000);
+}
+
+async function changeStatus(status) {
+  $("error").textContent = "";
+  const res = await fetch(`/api/orders/${orderId}/status`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status }),
+  });
+  if (!res.ok) $("error").textContent = `${res.status} — ${(await res.json()).error}`;
+  // Pas de mise à jour ici : l'affichage suit uniquement les événements SSE.
+}
+
+$("ship").onclick = () => changeStatus("shipped");
+$("cancel").onclick = () => changeStatus("cancelled");
+
 function log(event, order) {
   const li = document.createElement("li");
   li.textContent = `${new Date().toLocaleTimeString("fr-FR")} — ${event} : ${LABELS[order.status]}`;
@@ -33,6 +71,9 @@ if (!Number.isInteger(orderId) || orderId <= 0) {
     source.addEventListener(name, (e) => {
       const order = JSON.parse(e.data);
       render(order);
+      updateCountdown(name, order);
+      $("ship").disabled = order.status !== "preparing";
+      $("cancel").disabled = order.status !== "preparing";
       log(name, order);
     });
   }
